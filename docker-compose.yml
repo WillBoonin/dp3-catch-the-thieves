@@ -1,3 +1,6 @@
+# Change this ONE line to "production" for your one graded run (used by producer, consumer and sender).
+x-ws-endpoint: &ws_endpoint practice
+
 networks:
   dp3_network:
     name: dp3_network
@@ -22,6 +25,8 @@ services:
       - --default-log-level=info
     image: docker.redpanda.com/redpandadata/redpanda:v26.2.5
     container_name: redpanda
+    cpus: 0.8
+    mem_limit: 1536m   # Redpanda itself is capped at --memory 1G; the rest is headroom
     volumes:
       - redpanda:/var/lib/redpanda/data
     networks:
@@ -36,32 +41,11 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
-  console:
-    container_name: redpanda-console
-    image: docker.redpanda.com/redpandadata/console:v3.13.0
-    networks:
-      - dp3_network
-    entrypoint: /bin/sh
-    command: -c 'echo "$$CONSOLE_CONFIG_FILE" > /tmp/config.yml; /app/console'
-    environment:
-      CONFIG_FILEPATH: /tmp/config.yml
-      CONSOLE_CONFIG_FILE: |
-        kafka:
-          brokers: ["redpanda:9092"]
-        schemaRegistry:
-          enabled: true
-          urls: ["http://redpanda:8081"]
-        redpanda:
-          adminApi:
-            enabled: true
-            urls: ["http://redpanda:9644"]
-    ports:
-      - 8080:8080
-    depends_on:
-      - redpanda
   redis:
     image: redis:8.10.2
     container_name: redis
+    cpus: 0.2
+    mem_limit: 640m    # maxmemory 512mb plus Redis overhead
     command: ["redis-server", "--maxmemory", "512mb", "--maxmemory-policy", "volatile-ttl"]
     ports:
       - 6379:6379
@@ -71,10 +55,12 @@ services:
     build: ./producer
     pull_policy: build   # rebuild on every `docker compose up` so code changes are picked up
     container_name: producer
+    cpus: 0.3
+    mem_limit: 300m
     environment:
       KAFKA_BROKER: redpanda:9092
       WS_HOST: ws://8zbjmo41-data.pods.uvarc.io
-      WS_ENDPOINT: practice   # change to "production" for your one graded run
+      WS_ENDPOINT: *ws_endpoint   # set once at the top of this file
       WS_TOKEN: ${WS_TOKEN:?Set WS_TOKEN in your shell first (see README)}
     volumes:
       - ./logs:/app/logs   # log files survive `docker compose down`
@@ -87,12 +73,13 @@ services:
     build: ./consumer
     pull_policy: build   # rebuild on every `docker compose up` so code changes are picked up
     container_name: consumer
+    cpus: 0.5
+    mem_limit: 600m
     environment:
       KAFKA_BROKER: redpanda:9092
       REDIS_HOST: redis
       REDIS_PORT: "6379"
-      GRADER_URL: http://8zbjmo41-data.pods.uvarc.io
-      WS_TOKEN: ${WS_TOKEN:?Set WS_TOKEN in your shell first (see README)}
+      WS_ENDPOINT: *ws_endpoint   # only used to name the log file
       NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}   # optional: only needed if you use the LLM for pattern 1
     volumes:
       - ./logs:/app/logs   # log files survive `docker compose down`
@@ -103,3 +90,25 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
+  sender:
+    build: ./sender
+    pull_policy: build   # rebuild on every `docker compose up` so code changes are picked up
+    container_name: sender
+    cpus: 0.2
+    mem_limit: 256m
+    environment:
+      KAFKA_BROKER: redpanda:9092
+      WS_ENDPOINT: *ws_endpoint
+      GRADER_URL: http://8zbjmo41-data.pods.uvarc.io
+      WS_TOKEN: ${WS_TOKEN:?Set WS_TOKEN in your shell first (see README)}
+    volumes:
+      - ./logs:/app/logs   # log files survive `docker compose down`
+    networks:
+      - dp3_network
+    depends_on:
+      redpanda:
+        condition: service_healthy
+
+# Resource budget (must fit in 2 CPU / 4 GiB):
+#   CPU:    redpanda 0.8 + redis 0.2 + producer 0.3 + consumer 0.5 + sender 0.2 = 2.0
+#   Memory: 1536m + 640m + 300m + 600m + 256m = 3332m (~3.25 GiB)
