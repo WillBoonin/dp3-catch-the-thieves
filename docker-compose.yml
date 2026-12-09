@@ -59,7 +59,7 @@ services:
     mem_limit: 300m
     environment:
       KAFKA_BROKER: redpanda:9092
-      WS_HOST: ws://8zbjmo41-data.pods.uvarc.io
+      WS_HOST: ${WS_HOST:-ws://8zbjmo41-data.pods.uvarc.io}   # override from your shell to use another stream
       WS_ENDPOINT: *ws_endpoint   # set once at the top of this file
       WS_TOKEN: ${WS_TOKEN:?Set WS_TOKEN in your shell first (see README)}
     volumes:
@@ -99,7 +99,7 @@ services:
     environment:
       KAFKA_BROKER: redpanda:9092
       WS_ENDPOINT: *ws_endpoint
-      GRADER_URL: http://8zbjmo41-data.pods.uvarc.io
+      GRADER_URL: ${GRADER_URL:-http://8zbjmo41-data.pods.uvarc.io}   # override from your shell to use another grader
       WS_TOKEN: ${WS_TOKEN:?Set WS_TOKEN in your shell first (see README)}
       STUDENT_ID: ${STUDENT_ID:?Set STUDENT_ID (your computing ID) in your shell first}
     volumes:
