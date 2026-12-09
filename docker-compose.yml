@@ -1,5 +1,5 @@
 # Change this ONE line to "production" for your one graded run (used by producer, consumer and sender).
-x-ws-endpoint: &ws_endpoint practice
+x-ws-endpoint: &ws_endpoint production
 
 networks:
   dp3_network:
