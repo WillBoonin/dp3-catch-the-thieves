@@ -101,6 +101,7 @@ services:
       WS_ENDPOINT: *ws_endpoint
       GRADER_URL: http://8zbjmo41-data.pods.uvarc.io
       WS_TOKEN: ${WS_TOKEN:?Set WS_TOKEN in your shell first (see README)}
+      STUDENT_ID: ${STUDENT_ID:?Set STUDENT_ID (your computing ID) in your shell first}
     volumes:
       - ./logs:/app/logs   # log files survive `docker compose down`
     networks:
