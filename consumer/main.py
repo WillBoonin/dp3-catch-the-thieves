@@ -82,6 +82,7 @@ def handle_bos(r, msg):
     round_id = msg["round_id"]
     r.set("round:id", round_id, ex=ROUND_TTL)
     r.set("round:venue_events", json.dumps(msg.get("venue_events", [])), ex=ROUND_TTL)
+    detectors.start_round(msg)
     log(f"BOS round_id={round_id} sim_date={msg.get('sim_date')} "
         f"venue_events={len(msg.get('venue_events', []))}")
     return round_id
@@ -92,8 +93,11 @@ def handle_swipe(r, swipe, round_id):
     if is_duplicate(r, swipe["txn_id"]):
         stats["duplicates"] += 1
         return
-    detectors.detect_card_testing(r, swipe, round_id)
+    detectors.detect_card_testing(r, swipe, round_id)   # also stores tiny swipes used by pattern 3
     detectors.detect_travel(r, swipe, round_id)
+    detectors.detect_cashout(r, swipe, round_id)
+    detectors.detect_merchant_burst(r, swipe, round_id)
+    detectors.advance_clock(r, swipe, round_id)
 
 
 def handle_eos(r, msg, round_id):
@@ -126,6 +130,8 @@ def run():
     threading.Thread(target=reporter, daemon=True).start()
 
     round_id = r.get("round:id")  # picks the round back up if this container restarts mid-round
+    if round_id and r.get("round:venue_events"):
+        detectors.start_round({"venue_events": json.loads(r.get("round:venue_events"))})
     log(f"started, waiting for messages on '{SWIPES_TOPIC}'")
 
     with app.get_consumer() as consumer:
